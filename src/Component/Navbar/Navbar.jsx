@@ -18,23 +18,25 @@ const Navbar = () => {
     //combine updating login modal and auth status on location change
 
     const [isAuthenticated, setIsAuthenticated] = useState(
-      Boolean(localStorage.getItem('loginData'))
+      Boolean(localStorage.getItem('authToken'))
     )
  
     useEffect(() =>{
       setShowLoginModal(location.pathname === '/login');
-      setIsAuthenticated(Boolean(localStorage.getItem('loginData')))
+      setIsAuthenticated(Boolean(localStorage.getItem('authToken')))
     }, [location.pathname])
 
 
    
-  const handleLoginSuccess = () =>{
-    localStorage.setItem('loginData', JSON.stringify({loggedIn: true}));
+  const handleLoginSuccess = (token) =>{
+    localStorage.setItem('authToken', token);
+    localStorage.removeItem('loginData');
     setIsAuthenticated(true);
     navigate('/');
   }
 
   const handleLogout = () =>{
+    localStorage.removeItem('authToken');
     localStorage.removeItem('loginData');
     setIsAuthenticated(false)
   }

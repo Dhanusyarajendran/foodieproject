@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { FaCheckCircle, FaEyeSlash, FaEye, FaArrowRight} from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+
 
 
 const AwesomeToast = ({message, icon}) =>(
@@ -19,6 +21,8 @@ const SignUp = () => {
 
   const[showToast, setShowToast] = useState(false);
   const[showPassword, setShowPassword] = useState(false)
+  const[error, setError] = useState('');
+  const[isSubmitting, setIsSubmitting] = useState(false);
   const[formData, setFormData] = useState(
     {
       username:'',
@@ -47,10 +51,34 @@ useEffect(() =>{
   setShowPassword(prev => !prev)
 }
 
-const handleSubmit = (e) =>{
+const handleSubmit = async (e) =>{
   e.preventDefault();
-  console.log('Sign Up Data:',formData);
-  setShowToast(true)
+  setError('');
+  setIsSubmitting(true);
+
+  try {
+    const response = await fetch(`${API_URL}/api/user/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...formData,
+        username: formData.username.trim(),
+        email: formData.email.trim()
+      })
+    });
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      setError(result.message || 'Unable to create your account.');
+      return;
+    }
+
+    setShowToast(true);
+  } catch {
+    setError('Could not connect to the server. Make sure the backend is running.');
+  } finally {
+    setIsSubmitting(false);
+  }
 }
 
   
@@ -65,27 +93,29 @@ const handleSubmit = (e) =>{
 
         <form onSubmit={handleSubmit}>
            <div className='relative flex items-center rounded-lg shadow bg-amber-900/25 py-2 px-2 gap-3 my-5'>
-            <input type='username' name='username' placeholder='username' className='w-75 text-amber-400 bg-transparent placeholder-amber-400 outline-none border-none focus:outline-none focus:ring-0'
+            <input type='text' name='username' placeholder='username' required className='w-75 text-amber-400 bg-transparent placeholder-amber-400 outline-none border-none focus:outline-none focus:ring-0'
             value={formData.username}  autoComplete="username" onChange={(e) => setFormData({...formData, username: e.target.value})} />
           </div>
 
           <div className='relative flex items-center rounded-lg shadow bg-amber-900/25 py-2 px-2 gap-3 my-5'>
-             <input type='email' name='email' placeholder='email' className='w-75 text-amber-400 bg-transparent placeholder-amber-400 outline-none border-none focus:outline-none focus:ring-0'
+             <input type='email' name='email' placeholder='email' required autoComplete='email' className='w-75 text-amber-400 bg-transparent placeholder-amber-400 outline-none border-none focus:outline-none focus:ring-0'
              value={formData.email} autoComplete="email"  onChange={(e) => setFormData({...formData, email: e.target.value})}/>
           </div>
 
          <div className='relative flex items-center rounded-lg shadow bg-amber-900/25 py-2 px-2 gap-3 my-5'>
              <input type={showPassword ? 'text' : 'password'}
               name='password' placeholder='password' className='w-75 text-amber-400 bg-transparent placeholder-amber-400 outline-none border-none focus:outline-none focus:ring-0'
-             value={formData.password} autoComplete="password" onChange={(e) => setFormData({...formData, password: e.target.value})}/>
+             value={formData.password} autoComplete="new-password" minLength={8} required onChange={(e) => setFormData({...formData, password: e.target.value})}/>
              <button type='button' onClick={toggleShowPassword} className='absolute right-3 top-1/2 text-amber-400 transform -translate-y-1/2'>
                     {showPassword ?  <FaEyeSlash />: <FaEye />}
                   </button>
           </div>
 
-          <button type='submit' className='flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-600 shadow w-full text-black rounded-xl p-2 justify-center mt-4 font-bold
+          {error && <p role='alert' className='mt-3 text-sm text-red-300'>{error}</p>}
+
+          <button type='submit' disabled={isSubmitting} className='flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-600 shadow w-full text-black rounded-xl p-2 justify-center mt-4 font-bold
              hover:scale-105 duration-300 transition-transform'>
-              Sign Up 
+              {isSubmitting ? 'Creating account...' : 'Sign Up'}
              </button>
 
         </form>
