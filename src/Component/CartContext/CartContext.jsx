@@ -1,4 +1,5 @@
-import React, { act, createContext, useCallback, useContext, useEffect, useReducer } from 'react'
+import React, { act, createContext, useCallback, useContext, useEffect, useReducer } from 'react';
+import axios from 'axios';
 
 const CartContext = createContext();
 
@@ -7,40 +8,50 @@ const CartContext = createContext();
 const cartReducer = (state, action) =>{
     switch (action.type)
     {
+    
+     case 'HYDRATE_CART':
+        return action.payload
+
      case 'ADD_ITEM': {
-        const {item, quantity} = action.payload;//payload like property name and used to stored the data
-        const existingItem = state.find(i =>i.id === item.id);
+        const {_id, item, quantity} = action.payload;//payload like property name and used to stored the data
+        const existingItem = state.find(ci =>ci.id === _id);
         if(existingItem){
-            return state.map(i => i.id === item.id ?{...i, quantity} : i)
+            return state.map(ci => ci.id === _id ?{...ci, quantity:ci.quantity+quantity} : ci)
         }
-        return [...state, {...item, quantity }];
+        return [...state, {_id, item, quantity }];
      }
 
      case 'REMOVE_ITEM':{
-        return state.filter(i => i.id !== action.payload.itemId);
+        return state.filter(ci => ci.id !== action.payload);
+     }
+     
+     case 'UPDATE_ITEM':{
+        const {_id, quantity} = action.payload;
+        return state.map(ci => ci._id === _id ? {...ci, quantity} : ci)
      }
 
-     case 'UPDATE_QUANTITY':{
-        const {itemId, newQuantity} = action.payload;
-        return state.map(i => i.id === itemId ? {...i, quantity: Math.max(1, newQuantity)} : i)
-     }
+     case 'CLEAR_CART':
+        return [];
 
      default: return state;
 
     }
 }
 
+
+
 //Initialize cart from localstorage
 
 const initializer = () =>{
-    if(typeof window !== 'undefined')
-    {
-        const localCart = localStorage.getItem('cart');
-        return localCart? JSON.parse(localCart):[];
+    try{
+        return JSON.parse(localStorage.getItem('cart') || '[]')
     }
-    return [];
-
+    catch{
+        return []
+    }
+ 
 }
+
 
 
 export const CartProvider= ({children}) => {
@@ -53,11 +64,24 @@ export const CartProvider= ({children}) => {
     },[cartItems]);
 
 
+    //Hydrate from server api 
+     useEffect(()=>{
+        const token = localStorage.getItem('authToken')
+        axios.get('http://localhost:4000/api/cart',{
+            withCredentials:true,
+            headers: {Authorization: `Bearer ${token}`}
+        })
+        .then(res=>
+            dispatch({
+                type : 'HYDRATE_CART', 
+                payload:res.data
+            }))
+        .catch(err=>
+            {if 
+                (err.response?.status !== 401) console.error(err)
+             })
 
-    //calculate the total of cost and item count
-
-    const cartTotal = cartItems.reduce((total, item) => total + item.price * item.quantity, 0);
-    const totalItemsCount = cartItems.reduce((sum, item) => sum + item.quantity, 0)
+     })
     
     
     //format total items in power form 
@@ -69,31 +93,73 @@ export const CartProvider= ({children}) => {
        return num;
     }  
 
-    //Dispatcher wrapped with callback for performance
 
 
-    const addToCart = useCallback((item, quantity) =>{
-        dispatch({ type: 'ADD_ITEM', payload: {item, quantity} })
+    //DISPATCHER WRAPPER WITH CALLBACK FOR PERFORMANCE (send the data to your cart reducer)
+
+    //ADD TO CART
+    const addToCart = useCallback(async(item, qty) =>{
+        const token = localStorage.getItem('authToken')
+        const res = await axios.post('http://localhost:4000/api/cart',{itemId: item._id, quantity: qty},{
+            withCredentials:true,
+            headers:{ Authorization : `Bearer ${token}`}
+        })
+        dispatch({ type: 'ADD_ITEM', payload: res.data})
     }, [])
 
-    const removeFromCart = useCallback((itemId) =>{
-      dispatch({ type:'REMOVE_ITEM', payload: {itemId} })
+
+
+   //DELETE CART 
+    const removeFromCart = useCallback(async (_id) =>{
+        const token = localStorage.getItem('authToken')
+        await axios.delete(`http://localhost:4000/api/cart/${_id}`,{
+            withCredentials:true,
+            headers : { Authorization:`Bearer ${token}` }
+        })
+
+      dispatch({ type:'REMOVE_ITEM', payload: _id })
     })
 
-    const updateQuantity = useCallback((itemId, newQuantity) =>{
-        dispatch ({ type:'UPDATE_QUANTITY', payload: {itemId, newQuantity} })
+
+    //UPDATE CART
+    const updateQuantity = useCallback(async(_id) =>{
+        const token = localStorage.getItem('authToken')
+        const res = await axios.put(`http://localhost:4000/api/cart/${_id}`,{
+            withCredentials:true,
+            headers : { Authorization:`Bearer ${token}` }
+        })
+
+        dispatch ({ type:'UPDATE_ITEM', payload: res.data })
     },[])
+
+
+    //CLEAR CART 
+    const clearcart = useCallback(async() => {
+        const token = localStorage.getItem('authToken')
+        const res = await axios.post('`http://localhost:4000/api/cart/clear',{},{
+            withCredentials:true,
+            headers:{ Authorization:`Bearer ${token}` }
+        })
+
+        dispatch({ type: 'CLEAR_CART' })
+    })
+
+
+    //CART TOTAL 
+    const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+    const totalAmout = cartItems.reduce((total, item) => total + item.price * item.quantity, 0)
+  
+
 
  return (
     <CartContext.Provider value={{
      cartItems,
-     cartTotal,
-     totalItems : formatTotalItems(totalItemsCount),
+     totalItems : formatTotalItems(totalItems),
      addToCart,
      removeFromCart,
-     updateQuantity
-
-
+     updateQuantity,
+     totalItems,
+     totalAmout
     }}>
       {children}
       </CartContext.Provider>
